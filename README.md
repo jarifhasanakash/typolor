@@ -2,7 +2,7 @@
 
 > **Typolor** turns a few brand colors and fonts into a complete design-token set — color roles, a fluid type scale, spacing, radius and buttons — previews it on a real website, and exports a `branding.md` file you can hand to an AI before it designs anything.
 
-[![Version](https://img.shields.io/badge/version-2.2.0-4F46E5.svg)](#changelog)
+[![Version](https://img.shields.io/badge/version-2.3.0-4F46E5.svg)](#changelog)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Zero Dependencies](https://img.shields.io/badge/Dependencies-Zero%20Build-emerald.svg)](index.html)
 
@@ -112,6 +112,15 @@ python -m http.server 8000
 ---
 
 ## Changelog
+
+### 2.3.0
+* **Brand roles use your own colors**: `--primary`, `--secondary` and every added color default to the exact color you entered (its "base" shade) and follow it when you edit the color. The dotted swatch in the shade picker sets a role back to base.
+* **Default mobile heading sizes**: Display 40 · H1 36 · H2 32 · H3 28 · H4 24 · H5 22 · H6 20 px, or pick a ratio to scale phones instead.
+* **Mobile is never larger than desktop**: the mobile ratio can't exceed the desktop ratio, and every heading's mobile size is capped at its desktop size (no more backwards `clamp()`).
+* **Numbered roles renumber themselves**: `--bg-1`, `--bg-2`… follow their position when you drag, add or delete; names you typed yourself are kept.
+* **Double-click any slider** to reset it to its default.
+* Typography: desktop shown first (Desktop | Mobile, desktop → mobile sizes), and a copy button for each size's `clamp()` value.
+* Fixes: page no longer jumps when changing the button shape; Pill sample shows round ends; hidden testimonial and dashboard captions in the preview are readable; modern checkboxes.
 
 ### 2.2.0
 * **Dark websites**: a Site · Light / Dark switch in Color roles. Dark sets the page to `--bg-dark` with new `--bg-dark-1` (cards, alternate sections) and `--bg-dark-2` (brand-tinted sections), picks brand shades that read on the dark page, white-alpha borders, and dark-specific contrast checks. The preview renders the whole sample site dark, and branding.md and the CSS export state it is a dark website. Renamed variables, your notes and custom variables are kept when switching.

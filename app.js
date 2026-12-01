@@ -8,7 +8,7 @@
   const E = window.TypolorEngine;
   const chroma = E.chroma;
   const SHADES = [50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950];
-  const VERSION = '2.2.0';
+  const VERSION = '2.3.0';
   const STORE_KEY = 'typolor-studio-v2';
   const THEME_KEY = 'typolor-theme';
 
@@ -177,13 +177,16 @@ Usage: <i class="ph ph-arrow-right"></i>`;
   const rdName = n => (n === 0 ? 'br-00' : 'br-r' + n);
   const defaultRadius = () => [...RD_STEPS.map(n => ({ id: uid(), name: rdName(n), px: n * SP_UNIT })), { id: uid(), name: 'br-rc', px: 500 }];
   const OLD_RADIUS = { 'rd-00': 0, 'rd-50': 4, 'rd-100': 8, 'rd-150': 12, 'rd-200': 16, 'rd-300': 20, 'rd-500': 40, 'rd-1000': 500 };
+  // default phone sizes for headings (px); desktop sizes come from the desktop ratio
+  const MOBILE_SIZES = { dis: 40, h1: 36, h2: 32, h3: 28, h4: 24, h5: 22, h6: 20 };
   const defaultType = () => ({
     fonts: {
       heading: { family: 'Outfit', weight: 500, lh: 110, ls: -0.025, transform: 'none' },
       paragraph: { family: 'Outfit', weight: 400, lh: 150, ls: 0, transform: 'none' },
       overline: { family: 'Outfit', weight: 500, lh: 100, ls: 0.1, transform: 'uppercase' }
     },
-    base: 16, ratioMin: 1.125, ratioMax: 1.25, vwMin: 360, vwMax: 1920, fluid: true, roundPx: true,
+    // mobileMode: 'preset' = the MOBILE_SIZES defaults, 'ratio' = scale phones from ratioMin
+    base: 16, ratioMin: 1.125, ratioMax: 1.25, mobileMode: 'preset', vwMin: 360, vwMax: 1920, fluid: true, roundPx: true,
     overrides: {}, sample: 'Thoughtful brands, built to last'
   });
 
@@ -192,6 +195,7 @@ Usage: <i class="ph ph-arrow-right"></i>`;
     const N = s.palettes.find(p => p.kind === 'neutral') || P;
     const others = s.palettes.filter(p => p !== P && p !== N && p.kind !== 'neutral');
     const r = (p, sh) => ({ p: p.id, s: sh });
+    const base = p => ({ p: p.id, s: 'base' }); // the color the user entered (follows edits)
     const W = { c: '#FFFFFF' };
     // first shade from 600 down that reads on white (4.5:1), so overline text passes by default
     const readable = p => r(p, [600, 700, 800, 900].find(s => chroma.contrast(shadesFor(p).map[s], '#FFFFFF') >= 4.5) || 900);
@@ -200,10 +204,12 @@ Usage: <i class="ph ph-arrow-right"></i>`;
       // dark website: the page is neutral 950; brand colors use the first shade that reads on it (4.5:1)
       const page = shadesFor(N).map[950];
       const onDark = (p, order) => r(p, order.find(sh => chroma.contrast(shadesFor(p).map[sh], page) >= 4.5) || order[order.length - 1]);
+      // brand roles use the user's own color when it reads on the dark page, otherwise the first lighter shade that does
+      const baseOrDark = (p, order) => (chroma.contrast(shadesFor(p).map[mainShade(p)], page) >= 4.5 ? base(p) : onDark(p, order));
       return [
-        ['primary', 'Brand', onDark(P, [500, 400, 300, 200]), 100, 'Main brand color: primary buttons, links, key highlights'],
-        ['secondary', 'Brand', others[0] ? onDark(others[0], [500, 400, 300, 200]) : r(P, 300), 100, 'Secondary accents, tags, illustrations'],
-        ['accent', 'Brand', others[1] ? onDark(others[1], [400, 300, 200]) : r(P, 300), 100, 'Small highlights, badges, decorative details'],
+        ['primary', 'Brand', baseOrDark(P, [400, 300, 200]), 100, 'Main brand color: primary buttons, links, key highlights'],
+        ['secondary', 'Brand', others[0] ? baseOrDark(others[0], [400, 300, 200]) : r(P, 300), 100, 'Secondary accents, tags, illustrations'],
+        ['accent', 'Brand', others[1] ? baseOrDark(others[1], [400, 300, 200]) : r(P, 300), 100, 'Small highlights, badges, decorative details'],
         ['overline', 'Brand', onDark(others[0] || P, [400, 300, 200, 100]), 100, 'Overline / eyebrow text above headings'],
         ['on-primary', 'Brand', onPrimary, 100, 'Text and icons placed on the primary color'],
         ['heading-light', 'Text on dark', W, 100, 'Headings on the dark page and dark surfaces'],
@@ -221,9 +227,9 @@ Usage: <i class="ph ph-arrow-right"></i>`;
       ].map(([key, group, src, alpha, note]) => ({ id: uid(), key, name: key, group, src, alpha, note }));
     }
     return [
-      ['primary', 'Brand', r(P, 500), 100, 'Main brand color: primary buttons, links, key highlights'],
-      ['secondary', 'Brand', others[0] ? r(others[0], 500) : r(P, 300), 100, 'Secondary accents, tags, illustrations'],
-      ['accent', 'Brand', others[1] ? r(others[1], 500) : r(P, 400), 100, 'Small highlights, badges, decorative details'],
+      ['primary', 'Brand', base(P), 100, 'Main brand color: primary buttons, links, key highlights'],
+      ['secondary', 'Brand', others[0] ? base(others[0]) : r(P, 300), 100, 'Secondary accents, tags, illustrations'],
+      ['accent', 'Brand', others[1] ? base(others[1]) : r(P, 400), 100, 'Small highlights, badges, decorative details'],
       ['overline', 'Brand', readable(others[0] || P), 100, 'Overline / eyebrow text above headings'],
       ['on-primary', 'Brand', onPrimary, 100, 'Text and icons placed on the primary color'],
       ['heading-dark', 'Text on light', r(N, 950), 100, 'Headings on light backgrounds'],
@@ -269,6 +275,16 @@ Usage: <i class="ph ph-arrow-right"></i>`;
     if (onP && (onP.src.c === '#FFFFFF' || onP.src.c === '#000000')) onP.src = { auto: 'primary' };
     s.preview = Object.assign({ device: 'desktop', labels: false }, saved.preview || {});
     if (s.appearance !== 'dark') s.appearance = 'light'; // projects from before this setting are light websites
+    // brand roles used to default to shade 500; they now follow the color the user entered ("base")
+    (s.tokens || []).forEach(t => {
+      const isBrandDefault = ['primary', 'secondary', 'accent'].includes(t.key) || t.pal;
+      const p = t.src && t.src.p && s.palettes.find(x => x.id === t.src.p);
+      if (isBrandDefault && p && p.kind !== 'neutral' && Number(t.src.s) === 500) t.src = { p: t.src.p, s: 'base' };
+    });
+    // projects from before "Default sizes": keep a mobile ratio the user changed; untouched ones get the default sizes
+    if (!saved.type || !('mobileMode' in saved.type)) {
+      s.type.mobileMode = Math.abs((s.type.ratioMin || 1.125) - 1.125) > 0.0005 ? 'ratio' : 'preset';
+    }
     // projects saved with a mobile ratio above the desktop ratio scaled backwards (bigger on phones): correct them
     if (s.type.ratioMin > s.type.ratioMax) {
       const below = RATIOS.map(r => r[0]).filter(r => r < s.type.ratioMax).pop();
@@ -343,7 +359,12 @@ Usage: <i class="ph ph-arrow-right"></i>`;
     if (t.src.auto) return { hex: autoTextOn(t.src.auto), alpha: t.alpha };
     if (t.src.c) return { hex: t.src.c.toUpperCase(), alpha: t.alpha };
     const p = pal(t.src.p) || state.palettes[0];
-    return { hex: shadesFor(p).map[t.src.s] || shadesFor(p).map[500], alpha: t.alpha };
+    return { hex: shadesFor(p).map[shadeOf(t.src, p)] || shadesFor(p).map[500], alpha: t.alpha };
+  }
+  // A role's shade number. s: 'base' = the color the user entered (it follows when they edit that color).
+  function shadeOf(src, p) {
+    if (src.s !== 'base') return Number(src.s);
+    return mainShade(p || pal(src.p) || state.palettes[0]);
   }
   function cssColor(hex, alpha) {
     if (alpha >= 100) return hex;
@@ -370,7 +391,7 @@ Usage: <i class="ph ph-arrow-right"></i>`;
     if (t.src.auto) { const k = autoPick(t.src.auto); return `auto · ${k.startsWith('#') ? k.slice(1) : nameOf(k)}`; }
     if (t.src.c) return t.src.c === '#FFFFFF' ? 'white' : t.src.c === '#000000' ? 'black' : 'custom';
     const p = pal(t.src.p);
-    return p ? `${paletteSlugs()[p.id]}-${t.src.s}` : 'missing';
+    return p ? `${paletteSlugs()[p.id]}-${shadeOf(t.src, p)}${t.src.s === 'base' ? ' · base' : ''}` : 'missing';
   }
   function flat(t, over) {
     const r = resolve(t);
@@ -388,7 +409,7 @@ Usage: <i class="ph ph-arrow-right"></i>`;
       let min, max;
       if (st.power != null) {
         max = t.base * Math.pow(t.ratioMax, st.power);
-        min = t.fluid ? t.base * Math.pow(t.ratioMin, st.power) : max;
+        min = !t.fluid ? max : t.mobileMode === 'ratio' ? t.base * Math.pow(t.ratioMin, st.power) : MOBILE_SIZES[st.key];
       } else { min = max = t.base * st.fixed; }
       if (t.roundPx) { min = Math.round(min); max = Math.round(max); }
       if (min > max) min = max; // a size never grows as the screen shrinks: mobile ≤ desktop
@@ -404,6 +425,7 @@ Usage: <i class="ph ph-arrow-right"></i>`;
   // Returns a short message when it had to step in, for a toast.
   function keepMobileBelowDesktop(changed) {
     const t = state.type;
+    if (t.mobileMode !== 'ratio') return ''; // default mobile sizes are already capped size by size in typeSizes()
     if (!(t.ratioMin > t.ratioMax)) return '';
     if (changed === 'type.ratioMin') {
       t.ratioMin = t.ratioMax;
@@ -633,8 +655,8 @@ ${role('overline')}
     ['heading', 'paragraph', 'overline'].forEach(r => L.push(`| \`--font-${r}\` | ${fontStack(f[r].family)} | ${f[r].weight} | ${f[r].lh}% | ${f[r].ls}em | ${f[r].transform} |`));
     L.push('', '### Font sizes', '',
       t.fluid ? `Fluid sizes grow smoothly from a ${t.vwMin}px viewport to a ${t.vwMax}px viewport.` : 'Sizes are fixed (not fluid).', '',
-      '| Variable | Value | Mobile → Desktop | Use for |', '|---|---|---|---|');
-    typeSizes().forEach(s => L.push(`| \`--fs-${s.key}\` | \`${s.css}\` | ${fmt(s.min, 2)}px → ${fmt(s.max, 2)}px | ${cell(s.note)} |`));
+      '| Variable | Value | Desktop → Mobile | Use for |', '|---|---|---|---|');
+    typeSizes().forEach(s => L.push(`| \`--fs-${s.key}\` | \`${s.css}\` | ${fmt(s.max, 2)}px → ${fmt(s.min, 2)}px | ${cell(s.note)} |`));
     L.push('', 'Headings (display, h1–h6) use `--font-heading`. Paragraph sizes use `--font-paragraph`. `--fs-ol` is for overlines only and uses `--font-overline`.', '');
 
     L.push('## Spacing', '', `Spacing primitives on a ${SP_UNIT}px unit. \`x\` is the multiplier: \`--sp-x3\` = 3 × ${SP_UNIT}px = ${3 * SP_UNIT}px.`, '',
@@ -986,7 +1008,7 @@ html.labels #tlabel.on{display:block}
             <div class="chart"${L('primary', 'bg-2')}>${bars.map((h, i) => `<i class="${i > 6 ? 'hi' : ''}" style="height:${h}%"></i>`).join('')}</div>
           </div>
           <div class="mock-aside">
-            <div class="ring-card"${L('bg-dark', 'paragraph-light')}><span class="xs">Launch readiness</span><div class="ring"${L('primary', 'br-dark')}><b${L('heading-light')}>72%</b></div><span class="xs muted"${L('placeholder-light')}>3 of 4 pages approved</span></div>
+            <div class="ring-card dark"${L('bg-dark', 'paragraph-light')}><span class="xs">Launch readiness</span><div class="ring"${L('primary', 'br-dark')}><b${L('heading-light')}>72%</b></div><span class="xs muted"${L('placeholder-light')}>3 of 4 pages approved</span></div>
             <div class="task"${L('br-light')}><i class="ph ph-check"${L('accent')}></i><div><b class="small"${L('heading-dark')}>Homepage approved</b><div class="xs muted">2 minutes ago</div></div></div>
           </div>
         </div>
@@ -1049,7 +1071,7 @@ html.labels #tlabel.on{display:block}
 <section class="testimonials"${L('bg-2')}><div class="wrap">
   <div class="sec-head center"><span class="ol">Testimonials</span><h2${L('heading-dark', 'fs-h2')}>Teams that switched never looked back</h2></div>
   <div class="tgrid">
-    <figure class="tc main"${L('bg-dark')}><i class="ph-fill ph-quotes"${L('accent')}></i><blockquote class="h3"${L('heading-light', 'fs-h3')}>“They gave us a brand that finally matches the product. Sign-ups doubled in the two months after launch.”</blockquote><div class="who"><span class="av"></span><div><b class="h6"${L('heading-light', 'fs-h6')}>Maya Lindqvist</b><span class="small muted"${L('placeholder-light')}>Head of Brand, Fieldwork</span></div></div></figure>
+    <figure class="tc main dark"${L('bg-dark')}><i class="ph-fill ph-quotes"${L('accent')}></i><blockquote class="h3"${L('heading-light', 'fs-h3')}>“They gave us a brand that finally matches the product. Sign-ups doubled in the two months after launch.”</blockquote><div class="who"><span class="av"></span><div><b class="h6"${L('heading-light', 'fs-h6')}>Maya Lindqvist</b><span class="small muted"${L('placeholder-light')}>Head of Brand, Fieldwork</span></div></div></figure>
     <figure class="tc"${L('bg-light', 'br-light')}><p${L('paragraph-dark')}>“The token file alone saved our engineers weeks. Design and code finally speak the same language.”</p><div class="who"><span class="av"></span><div><b class="h6"${L('heading-dark', 'fs-h6')}>Daniel Osei</b><span class="small muted"${L('placeholder-dark')}>CTO, Orbital</span></div></div></figure>
     <figure class="tc"><p>“Calm process, clear weekly reviews, zero surprises at launch.”</p><div class="who"><span class="av"></span><div><b class="h6">Priya Raman</b><span class="small muted">Founder, Lumen</span></div></div></figure>
     <figure class="tc"><p>“Our site went from something we apologised for to something we send to investors first.”</p><div class="who"><span class="av"></span><div><b class="h6">Tom Becker</b><span class="small muted">CEO, Northwind</span></div></div></figure>
@@ -1187,7 +1209,9 @@ html.labels #tlabel.on{display:block}
     tclamp(key) {
       const s = typeSizes().find(x => x.key === key); if (!s) return '';
       const o = state.type.overrides[key];
-      return `<span class="sz">${fmt(s.min, 2)} → ${fmt(s.max, 2)}px${o ? ' <span class="pill warn">edited</span>' : ''}</span><code>${s.css}</code>`;
+      // sizes are already shown in the fields above, so only the value plus a copy button
+      return `${o ? '<span class="pill warn">edited</span>' : ''}<code>${s.css}</code>` +
+        `<button class="icon-btn sm spec-copy" data-copy="${esc(s.css)}" data-copy-msg="Copied --fs-${key}" title="Copy value" aria-label="Copy the --fs-${key} value"><i class="ph ph-copy"></i></button>`;
     },
     sbar(arg) {
       const [list, id] = arg.split(':');
@@ -1286,7 +1310,7 @@ html.labels #tlabel.on{display:block}
 
   function syncBound() {
     // mobile ratio options above the desktop ratio are not allowed (mobile headings must be smaller)
-    $$('select[data-bind="type.ratioMin"] option').forEach(o => { o.disabled = parseFloat(o.value) > state.type.ratioMax + 1e-9; });
+    $$('select[data-mobile-sizes] option').forEach(o => { o.disabled = o.value !== 'preset' && parseFloat(o.value) > state.type.ratioMax + 1e-9; });
     const active = document.activeElement;
     $$('[data-bind]').forEach(el => {
       if (el === active) return;
@@ -1308,7 +1332,28 @@ html.labels #tlabel.on{display:block}
   function paintRange(el) {
     const min = parseFloat(el.min) || 0, max = parseFloat(el.max) || 100;
     el.style.setProperty('--fill', ((parseFloat(el.value) - min) / (max - min) * 100).toFixed(2) + '%');
+    if (!el.title && sliderDefault(el.dataset.bind || '') != null) el.title = 'Double-click to reset';
   }
+  // The value a slider returns to on double-click.
+  function sliderDefault(bind) {
+    let m;
+    if ((m = bind.match(/^type\.fonts\.(\w+)\.(lh|ls)$/))) return defaultType().fonts[m[1]][m[2]];
+    if ((m = bind.match(/^button\.(lh|ls)$/))) return defaultButton()[m[1]];
+    if ((m = bind.match(/^tokens\.(\d+)\.alpha$/))) {
+      const t = state.tokens[+m[1]];
+      const d = t && coreTokens(state).find(x => x.key === t.key); // the role's default opacity; your own variables: 100%
+      return d ? d.alpha : 100;
+    }
+    return null;
+  }
+  document.addEventListener('dblclick', e => {
+    const el = e.target.closest && e.target.closest('input[type="range"][data-bind]');
+    if (!el) return;
+    const def = sliderDefault(el.dataset.bind);
+    if (def == null) return;
+    el.value = def;
+    el.dispatchEvent(new Event('input', { bubbles: true })); // same path as dragging: saves, updates the readout and previews
+  });
   function softRefresh() {
     $$('[data-region]').forEach(el => {
       const fn = REGIONS[el.dataset.region];
@@ -1444,6 +1489,11 @@ html.labels #tlabel.on{display:block}
 
   function viewType() {
     const t = state.type;
+    // mobile: "Default sizes" (fixed px) first, then the ratios
+    const preset = t.mobileMode !== 'ratio';
+    const mobileSel = () => `<div class="ratio">
+      <select class="sel" data-mobile-sizes aria-label="Mobile sizes"><option value="preset" ${preset ? 'selected' : ''}>Default sizes</option>${RATIOS.map(([r, n]) => `<option value="${r}" ${!preset && Math.abs(r - t.ratioMin) < 0.0005 ? 'selected' : ''}>${r} · ${n}</option>`).join('')}${!preset && !RATIOS.some(([r]) => Math.abs(r - t.ratioMin) < 0.0005) ? `<option value="${t.ratioMin}" selected>${t.ratioMin} · Custom</option>` : ''}</select>
+      <input class="inp num" type="number" step="0.001" min="1" max="2" value="${preset ? '' : t.ratioMin}" placeholder="ratio" data-mobile-ratio aria-label="Custom mobile ratio"></div>`;
     const ratioSel = which => `<div class="ratio">
       <select class="sel" data-bind="type.${which}" data-num>${RATIOS.map(([r, n]) => `<option value="${r}" ${Math.abs(r - t[which]) < 0.0005 ? 'selected' : ''}>${r} · ${n}</option>`).join('')}${RATIOS.some(([r]) => Math.abs(r - t[which]) < 0.0005) ? '' : `<option value="${t[which]}" data-custom="1" selected>${t[which]} · Custom</option>`}</select>
       <input class="inp num" type="number" step="0.001" min="1" max="2" value="${t[which]}" data-bind="type.${which}" data-num aria-label="Custom ratio"></div>`;
@@ -1458,7 +1508,7 @@ html.labels #tlabel.on{display:block}
           </div>
           <label class="field"><span>Desktop ratio</span>${ratioSel('ratioMax')}</label>
           <label class="field check-field"><input type="checkbox" ${t.fluid ? 'checked' : ''} data-bind="type.fluid"><span>Fluid headings (smaller on mobile)</span></label>
-          <label class="field"><span>Mobile ratio</span>${ratioSel('ratioMin')}<em class="field-hint">Never larger than the desktop ratio, so headings are always smaller on phones.</em></label>
+          <label class="field"><span>Mobile sizes</span>${mobileSel()}<em class="field-hint">${t.mobileMode === 'ratio' ? 'Scaled from a ratio, never larger than the desktop ratio.' : 'Display 40 · H1 36 · H2 32 · H3 28 · H4 24 · H5 22 · H6 20 px. Pick a ratio to scale instead.'}</em></label>
           <div class="field-row">
             <label class="field"><span>Mobile viewport</span><div class="unit-inp"><input class="inp num" type="number" step="10" value="${t.vwMin}" data-bind="type.vwMin" data-num><em>px</em></div></label>
             <label class="field"><span>Desktop viewport</span><div class="unit-inp"><input class="inp num" type="number" step="10" value="${t.vwMax}" data-bind="type.vwMax" data-num><em>px</em></div></label>
@@ -1472,7 +1522,7 @@ html.labels #tlabel.on{display:block}
         <section class="card specimen">
           <div class="spec-bar">
             <input class="inp" value="${esc(t.sample)}" data-bind="type.sample" aria-label="Sample heading text" placeholder="Sample heading">
-            <div class="seg">${['mobile', 'desktop'].map(d => `<button class="${ui.typeDevice === d ? 'on' : ''}" data-act="tdev" data-val="${d}"><i class="ph ph-${d === 'mobile' ? 'device-mobile' : 'desktop'}"></i>${d === 'mobile' ? 'Mobile' : 'Desktop'}</button>`).join('')}</div>
+            <div class="seg">${['desktop', 'mobile'].map(d => `<button class="${ui.typeDevice === d ? 'on' : ''}" data-act="tdev" data-val="${d}"><i class="ph ph-${d === 'mobile' ? 'device-mobile' : 'desktop'}"></i>${d === 'mobile' ? 'Mobile' : 'Desktop'}</button>`).join('')}</div>
           </div>
           ${TYPE_STEPS.map(s => {
             const o = t.overrides[s.key] || {};
@@ -1480,9 +1530,9 @@ html.labels #tlabel.on{display:block}
               <div class="spec-meta">
                 <b>--fs-${s.key}</b><span>${s.label}</span>
                 <div class="ov" title="Override sizes (px). Leave empty to use the scale.">
-                  <input type="number" step="0.5" data-ov="${s.key}" data-end="min" value="${o.min ?? ''}" aria-label="Mobile size override">
-                  <i class="ph ph-arrow-right"></i>
-                  <input type="number" step="0.5" data-ov="${s.key}" data-end="max" value="${o.max ?? ''}" aria-label="Desktop size override">
+                  <label class="ov-f" title="Desktop size (px)"><i class="ph ph-desktop"></i><input type="number" step="0.5" data-ov="${s.key}" data-end="max" value="${o.max ?? ''}" aria-label="Desktop size override"></label>
+                  <i class="ph ph-arrow-right ov-arrow"></i>
+                  <label class="ov-f" title="Mobile size (px)"><i class="ph ph-device-mobile"></i><input type="number" step="0.5" data-ov="${s.key}" data-end="min" value="${o.min ?? ''}" aria-label="Mobile size override"></label>
                   ${t.overrides[s.key] ? `<button class="icon-btn sm" data-act="ov-reset" data-key="${s.key}" title="Back to scale"><i class="ph ph-arrow-counter-clockwise"></i></button>` : ''}
                 </div>
               </div>
@@ -1581,7 +1631,7 @@ html.labels #tlabel.on{display:block}
         <section class="card">
           <h2 class="card-title">Export settings</h2>
           <label class="field"><span>File name</span><input class="inp" value="${esc(x.file)}" data-bind="export.file" spellcheck="false" placeholder="Branding" aria-label="File name"></label>
-          <span class="opts-label">File includes</span>
+          <span class="opts-label">File includes in .md</span>
           <div class="opts">
             ${opt('palettes', 'Full shade palettes')}
             ${opt('contrast', 'Contrast table')}
@@ -1655,6 +1705,8 @@ html.labels #tlabel.on{display:block}
     closePopover();
     unmountFrames();
     const v = $('#view');
+    // redrawing the same step (shape buttons, Add, Reset…) must not move the page: remember the scroll position
+    const keepY = v.dataset.step === state.step ? window.scrollY : null;
     v.innerHTML = VIEWS[state.step]();
     v.dataset.step = state.step;
     renderStepper();
@@ -1662,6 +1714,7 @@ html.labels #tlabel.on{display:block}
     if (state.step === 'preview') mountStage($('#fullStage'));
     $$('.role-input').forEach(fitToText);
     softRefresh();
+    if (keepY != null) window.scrollTo(0, keepY);
   }
   function setStep(id) {
     if (!VIEWS[id]) return;
@@ -1692,8 +1745,8 @@ html.labels #tlabel.on{display:block}
       ${state.palettes.map(p => {
         const sh = shadesFor(p), main = mainShade(p);
         return `<div class="pop-row"><span class="pop-label">${esc(p.role)}</span><div class="pop-sw">${SHADES.map(s => swatchBtn(sh.map[s],
-          t.src.p === p.id && t.src.s == s, s === main,
-          `data-p="${p.id}" data-s="${s}" title="${slugs[p.id]}-${s} · ${sh.map[s]}${s === main ? ' · your color' : ''}"`, tid)).join('')}</div></div>`;
+          t.src.p === p.id && shadeOf(t.src, p) === s, s === main,
+          `data-p="${p.id}" data-s="${s === main ? 'base' : s}" title="${slugs[p.id]}-${s} · ${sh.map[s]}${s === main ? ' · your color' : ''}"`, tid)).join('')}</div></div>`;
       }).join('')}
       <div class="pop-row base"><span class="pop-label">Base</span><div class="pop-sw">
         ${swatchBtn('#FFFFFF', t.src.c === '#FFFFFF', false, 'data-c="#FFFFFF" title="White"', tid)}
@@ -1989,6 +2042,22 @@ html.labels #tlabel.on{display:block}
   function orderPalettes() {
     state.palettes = [...state.palettes.filter(p => p.kind !== 'neutral'), ...state.palettes.filter(p => p.kind === 'neutral')];
   }
+  // Numbered default names follow their position in the group: the first numbered background is --bg-1, the next --bg-2…
+  // Only rows still on a default name are renumbered; anything the user renamed (named: true) keeps its name.
+  const NUMBERED = [/^(bg-dark-)(\d+)$/, /^(bg-)(\d+)$/, /^(br-)(\d+)$/, /^(brand-)(\d+)$/, /^(text-dark-)(\d+)$/, /^(text-light-)(\d+)$/, /^(custom-)(\d+)$/];
+  function renumberGroup(group) {
+    const rows = state.tokens.filter(t => t.group === group);
+    const familyOf = t => NUMBERED.find(re => re.test(clean(t.name)));
+    NUMBERED.forEach(re => {
+      const auto = rows.filter(t => !t.named && familyOf(t) === re);
+      if (!auto.length) return;
+      const prefix = clean(auto[0].name).match(re)[1];
+      // numbers held by hand-named rows (e.g. someone typed "bg-5") are skipped
+      const taken = new Set(state.tokens.filter(t => t.named || !rows.includes(t)).map(t => clean(t.name)));
+      let n = 0;
+      auto.forEach(t => { do { n++; } while (taken.has(prefix + n)); t.name = prefix + n; });
+    });
+  }
   // "tertiary" → "tertiary", or "accent-2" if a variable called "accent" already exists
   function uniqueTokenName(base, exceptId) {
     const used = new Set(state.tokens.filter(t => t.id !== exceptId).map(t => clean(t.name)));
@@ -2046,7 +2115,7 @@ html.labels #tlabel.on{display:block}
       const brandIdx = state.tokens.map(t => t.group).lastIndexOf('Brand');
       state.tokens.splice(brandIdx + 1, 0, {
         id: uid(), key: 'custom-' + uid(), name: uniqueTokenName(slug(p.role)), group: 'Brand',
-        src: { p: p.id, s: 500 }, alpha: 100, note: `${p.role} brand color`, pal: p.id, autoName: true
+        src: { p: p.id, s: 'base' }, alpha: 100, note: `${p.role} brand color`, pal: p.id, autoName: true
       });
       renderView();
       const card = $(`[data-pid="${p.id}"] .role-input`); if (card) { card.focus(); card.select(); }
@@ -2055,7 +2124,7 @@ html.labels #tlabel.on{display:block}
     pick(el) { if (ui.pop === el.dataset.tid) closePopover(); else openPicker(el.dataset.tid, el); },
     'set-src'(el) {
       const t = tok(el.dataset.tid);
-      t.src = el.dataset.auto ? { auto: el.dataset.auto } : el.dataset.c ? { c: el.dataset.c } : { p: el.dataset.p, s: Number(el.dataset.s) };
+      t.src = el.dataset.auto ? { auto: el.dataset.auto } : el.dataset.c ? { c: el.dataset.c } : { p: el.dataset.p, s: el.dataset.s === 'base' ? 'base' : Number(el.dataset.s) };
       // stay open so shades can be compared; just move the highlight
       $$('.pop-sw button', pop).forEach(b => b.classList.toggle('on', b === el));
       const hex = $('[data-custom-src]', pop); if (hex) hex.value = '';
@@ -2123,13 +2192,19 @@ html.labels #tlabel.on{display:block}
       const lastKey = { Backgrounds: 'bg-dark' }[group];
       const at = lastKey ? state.tokens.findIndex(t => t.key === lastKey && t.group === group) : -1;
       if (at >= 0) state.tokens.splice(at, 0, tok); else state.tokens.push(tok);
+      renumberGroup(group);
       renderView();
       // focus the variable just added (it may sit before bg-dark / br-dark, not at the end)
       const row = $(`.trow[data-row="${tok.id}"]`);
       const input = row && $('.tname input', row);
       if (input) { input.focus(); input.select(); row.scrollIntoView({ block: 'nearest' }); }
     },
-    'del-token'(el) { state.tokens = state.tokens.filter(t => t.id !== el.dataset.tid); renderView(); },
+    'del-token'(el) {
+      const gone = tok(el.dataset.tid);
+      state.tokens = state.tokens.filter(t => t.id !== el.dataset.tid);
+      if (gone) renumberGroup(gone.group); // close the gap in bg-1, bg-2… numbering
+      renderView();
+    },
     tdev(el) { ui.typeDevice = el.dataset.val; $$('[data-act="tdev"]').forEach(b => b.classList.toggle('on', b === el)); softRefresh(); },
     'ov-reset'(el) { delete state.type.overrides[el.dataset.key]; renderView(); },
     'add-row'(el) {
@@ -2236,6 +2311,19 @@ html.labels #tlabel.on{display:block}
       return;
     }
     if (el.matches('[data-font-search]')) { ui.fontQ = el.value; ui.fontIdx = 0; renderFontList(); return; }
+    // mobile sizes: "Default sizes" (fixed px) or a ratio
+    if (el.matches('select[data-mobile-sizes]')) {
+      const t = state.type;
+      if (el.value === 'preset') t.mobileMode = 'preset';
+      else { t.mobileMode = 'ratio'; t.ratioMin = parseFloat(el.value); const msg = keepMobileBelowDesktop('type.ratioMin'); if (msg) toast(msg); }
+      renderView();
+      return;
+    }
+    if (el.matches('[data-mobile-ratio]')) { // typing a custom mobile ratio switches to ratio mode
+      const v = parseFloat(el.value);
+      if (!isNaN(v) && v >= 1) { state.type.mobileMode = 'ratio'; state.type.ratioMin = v; softRefresh(); }
+      return;
+    }
     if (el.matches('[data-cp-hex]')) { if (normHex(el.value)) cpFromHex(el.value); return; }
     if (el.matches('[data-cp-ch]')) {
       const v = $$('[data-cp-ch]', pop).map(i => parseFloat(i.value));
@@ -2273,7 +2361,7 @@ html.labels #tlabel.on{display:block}
       if ((b === 'type.ratioMax' || b === 'type.ratioMin') && el.tagName === 'SELECT') { const msg = keepMobileBelowDesktop(b); if (msg) toast(msg); }
       if (el.classList.contains("role-input")) fitToText(el); // grow with the name
       // a hand-edited variable name stops following its color's name
-      if (/^tokens\.\d+\.name$/.test(b)) delete state.tokens[+b.split('.')[1]].autoName;
+      if (/^tokens\.\d+\.name$/.test(b)) { const t = state.tokens[+b.split('.')[1]]; delete t.autoName; t.named = true; } // hand-named: never auto-renamed or renumbered
       // renaming a color renames its linked Brand variable (until that variable is renamed by hand)
       if (/^palettes\.\d+\.role$/.test(b)) {
         const p = state.palettes[+b.split('.')[1]];
@@ -2293,7 +2381,12 @@ html.labels #tlabel.on{display:block}
 
   document.addEventListener('change', e => {
     const el = e.target;
-    if (el.matches('input[data-bind="type.ratioMax"], input[data-bind="type.ratioMin"]')) {
+    if (el.matches('[data-mobile-ratio]') && state.type.mobileMode === 'ratio') {
+      const msg = keepMobileBelowDesktop('type.ratioMin');
+      if (msg) toast(msg);
+      renderView(); // refresh the dropdown and hint for the typed ratio
+    }
+    if (el.matches('input[data-bind="type.ratioMax"]')) {
       const msg = keepMobileBelowDesktop(el.dataset.bind);
       if (msg) { toast(msg); softRefresh(); }
     }
@@ -2315,7 +2408,7 @@ html.labels #tlabel.on{display:block}
     const go = e.target.closest('[data-go]');
     if (go) { setStep(go.dataset.go); return; }
     const cp = e.target.closest('[data-copy]');
-    if (cp) { copy(cp.dataset.copy, `Copied ${cp.dataset.copy}`); return; }
+    if (cp) { copy(cp.dataset.copy, cp.dataset.copyMsg || `Copied ${cp.dataset.copy}`); return; }
     const a = e.target.closest('[data-act]');
     if (a && ACTIONS[a.dataset.act]) ACTIONS[a.dataset.act](a, e);
   });
@@ -2326,6 +2419,7 @@ html.labels #tlabel.on{display:block}
     const slots = state.tokens.map((t, i) => (t.group === group ? i : -1)).filter(i => i >= 0);
     const byId = Object.fromEntries(state.tokens.map(t => [t.id, t]));
     ids.forEach((id, k) => { state.tokens[slots[k]] = byId[id]; });
+    renumberGroup(group);
   }
   const EASE = 'cubic-bezier(.22,.8,.24,1)';
   // Rows bind to state by array index; after a reorder, point each row's inputs at its new index.
