@@ -269,6 +269,11 @@ Usage: <i class="ph ph-arrow-right"></i>`;
     if (onP && (onP.src.c === '#FFFFFF' || onP.src.c === '#000000')) onP.src = { auto: 'primary' };
     s.preview = Object.assign({ device: 'desktop', labels: false }, saved.preview || {});
     if (s.appearance !== 'dark') s.appearance = 'light'; // projects from before this setting are light websites
+    // projects saved with a mobile ratio above the desktop ratio scaled backwards (bigger on phones): correct them
+    if (s.type.ratioMin > s.type.ratioMax) {
+      const below = RATIOS.map(r => r[0]).filter(r => r < s.type.ratioMax).pop();
+      s.type.ratioMin = below || s.type.ratioMax;
+    }
     s.button = Object.assign(defaultButton(), saved.button || {});
     s.layout = Object.assign({ maxWidth: DEFAULT_MAX_WIDTH }, saved.layout || {});
     // move projects still on the old default spacing names (sp-00 … sp-1000) to sp-0 … sp-x40
@@ -386,12 +391,28 @@ Usage: <i class="ph ph-arrow-right"></i>`;
         min = t.fluid ? t.base * Math.pow(t.ratioMin, st.power) : max;
       } else { min = max = t.base * st.fixed; }
       if (t.roundPx) { min = Math.round(min); max = Math.round(max); }
+      if (min > max) min = max; // a size never grows as the screen shrinks: mobile ≤ desktop
       const auto = { min, max };
       const o = t.overrides[st.key];
       if (o && o.min != null) min = o.min;
       if (o && o.max != null) max = o.max;
+      if (min > max) min = max; // also for hand-typed overrides
       return Object.assign({}, st, { min, max, auto, css: clampCss(min, max) });
     });
+  }
+  // Keep the mobile ratio at or below the desktop ratio (mobile headings must be smaller).
+  // Returns a short message when it had to step in, for a toast.
+  function keepMobileBelowDesktop(changed) {
+    const t = state.type;
+    if (!(t.ratioMin > t.ratioMax)) return '';
+    if (changed === 'type.ratioMin') {
+      t.ratioMin = t.ratioMax;
+      return `Mobile ratio can't be larger than the desktop ratio (${t.ratioMax})`;
+    }
+    // desktop went below mobile: drop mobile to the preset just under the new desktop ratio
+    const below = RATIOS.map(r => r[0]).filter(r => r < t.ratioMax).pop();
+    t.ratioMin = below || t.ratioMax;
+    return `Mobile ratio lowered to ${t.ratioMin} so phones stay smaller than desktop`;
   }
   function clampCss(min, max) {
     const t = state.type;
@@ -1178,7 +1199,7 @@ html.labels #tlabel.on{display:block}
     btnpreview() {
       const bt = btnSpec();
       const base = `font-family:${esc(fontStack(bt.family))};font-weight:${bt.weight};font-size:${bt.size.max}px;line-height:${bt.lh / 100};letter-spacing:${bt.ls}em;` +
-        `padding:${bt.raw.py}px ${bt.raw.px}px;border-radius:${bt.radius.css.startsWith('var') ? bt.raw.radius + 'px' : bt.radius.css}`;
+        `padding:${bt.raw.py}px ${bt.raw.px}px;border-radius:${bt.raw.shape === 'pill' ? '999px' : bt.raw.shape === 'square' ? '0' : bt.raw.radius + 'px'}`;
       return `<div class="btn-bg" style="background:${tokValue(tokKey('bg-light'))}">
         <span class="demo-btn" style="${base};background:${tokValue(tokKey('primary'))};color:${tokValue(tokKey('on-primary'))}">Get started</span>
         <span class="demo-btn" style="${base};background:transparent;color:${tokValue(tokKey('heading-dark'))};box-shadow:inset 0 0 0 1px ${tokValue(tokKey('br-light'))}">Learn more</span>
@@ -1264,6 +1285,8 @@ html.labels #tlabel.on{display:block}
   }
 
   function syncBound() {
+    // mobile ratio options above the desktop ratio are not allowed (mobile headings must be smaller)
+    $$('select[data-bind="type.ratioMin"] option').forEach(o => { o.disabled = parseFloat(o.value) > state.type.ratioMax + 1e-9; });
     const active = document.activeElement;
     $$('[data-bind]').forEach(el => {
       if (el === active) return;
@@ -1435,7 +1458,7 @@ html.labels #tlabel.on{display:block}
           </div>
           <label class="field"><span>Desktop ratio</span>${ratioSel('ratioMax')}</label>
           <label class="field check-field"><input type="checkbox" ${t.fluid ? 'checked' : ''} data-bind="type.fluid"><span>Fluid headings (smaller on mobile)</span></label>
-          <label class="field"><span>Mobile ratio</span>${ratioSel('ratioMin')}</label>
+          <label class="field"><span>Mobile ratio</span>${ratioSel('ratioMin')}<em class="field-hint">Never larger than the desktop ratio, so headings are always smaller on phones.</em></label>
           <div class="field-row">
             <label class="field"><span>Mobile viewport</span><div class="unit-inp"><input class="inp num" type="number" step="10" value="${t.vwMin}" data-bind="type.vwMin" data-num><em>px</em></div></label>
             <label class="field"><span>Desktop viewport</span><div class="unit-inp"><input class="inp num" type="number" step="10" value="${t.vwMax}" data-bind="type.vwMax" data-num><em>px</em></div></label>
@@ -1808,7 +1831,7 @@ html.labels #tlabel.on{display:block}
     const label = (field && field.querySelector(':scope > span') ? field.querySelector(':scope > span').childNodes[0].textContent : sel.getAttribute('aria-label') || 'Choose').trim();
     pop.innerHTML = `<div class="sel-head">${esc(label || 'Choose')}</div>
       <div class="sel-list" role="listbox" aria-label="${esc(label)}">${[...sel.options].map((o, i) =>
-        `<button class="opt ${o.selected ? 'on' : ''}" role="option" aria-selected="${o.selected}" data-act="sel-opt" data-i="${i}"><span>${esc(o.textContent)}</span><i class="ph ph-check" aria-hidden="true"></i></button>`).join('')}</div>`;
+        `<button class="opt ${o.selected ? 'on' : ''}" role="option" aria-selected="${o.selected}" data-act="sel-opt" data-i="${i}"${o.disabled ? ' disabled aria-disabled="true" title="Larger than the desktop ratio"' : ''}><span>${esc(o.textContent)}</span><i class="ph ph-check" aria-hidden="true"></i></button>`).join('')}</div>`;
     pop.hidden = false;
     ui.pop = 'select'; ui.selEl = sel;
     pop.style.width = isPhone() ? '' : Math.max(sel.offsetWidth, 140) + 'px';
@@ -2246,6 +2269,8 @@ html.labels #tlabel.on{display:block}
         if (from !== to && el.value.trim() && !taken) state.rules = renameRef(state.rules, from, to);
       }
       setPath(state, b, readVal(el));
+      // ratios: dropdown picks apply the mobile ≤ desktop rule at once; typed numbers wait for "change" (so typing "1.2" doesn't trip on "1")
+      if ((b === 'type.ratioMax' || b === 'type.ratioMin') && el.tagName === 'SELECT') { const msg = keepMobileBelowDesktop(b); if (msg) toast(msg); }
       if (el.classList.contains("role-input")) fitToText(el); // grow with the name
       // a hand-edited variable name stops following its color's name
       if (/^tokens\.\d+\.name$/.test(b)) delete state.tokens[+b.split('.')[1]].autoName;
@@ -2268,6 +2293,10 @@ html.labels #tlabel.on{display:block}
 
   document.addEventListener('change', e => {
     const el = e.target;
+    if (el.matches('input[data-bind="type.ratioMax"], input[data-bind="type.ratioMin"]')) {
+      const msg = keepMobileBelowDesktop(el.dataset.bind);
+      if (msg) { toast(msg); softRefresh(); }
+    }
     if (el.matches('[data-import]') && el.files[0]) {
       const r = new FileReader();
       r.onload = () => {
@@ -2394,7 +2423,7 @@ html.labels #tlabel.on{display:block}
     }
     const opt = e.target.closest && e.target.closest('.opt');
     if (opt && ui.pop === 'select') {
-      const opts = $$('.opt', pop), i = opts.indexOf(opt);
+      const opts = $$('.opt:not([disabled])', pop), i = opts.indexOf(opt); // skip options that are not allowed
       const go = j => { // scroll only the menu, never the page behind it
         const o = opts[Math.max(0, Math.min(opts.length - 1, j))]; o.focus({ preventScroll: true });
         if (o.offsetTop < pop.scrollTop) pop.scrollTop = o.offsetTop - 6;
