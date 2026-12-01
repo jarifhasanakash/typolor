@@ -147,8 +147,8 @@ Usage: <i class="ph ph-arrow-right"></i>`;
   const fileFor = tab => mdBase(state.export.file) + FILE_EXT[tab];
 
   // Button style: shape + padding. Rounded uses its own corner radius; pill is fully rounded.
-  const defaultButton = () => ({ shape: 'pill', radius: 8, py: 12, px: 24, // 12/24 = --sp-x3 / --sp-x6
-    font: 'paragraph', size: 'p-rg', weight: 600, lh: 120, ls: 0 });
+  const defaultButton = () => ({ shape: 'rounded', radius: 8, py: 16, px: 20, // 8 = --br-r2; 16/20 = --sp-x4 / --sp-x5
+    font: 'paragraph', size: 'p-rg', weight: 600, lh: 100, ls: 0 });
   const FONT_ROLES = { heading: 'Heading', paragraph: 'Paragraph', overline: 'Overline' };
   const BTN_SHAPES = { square: 'Square', rounded: 'Rounded', pill: 'Pill' };
 
